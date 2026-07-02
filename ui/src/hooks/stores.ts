@@ -385,6 +385,9 @@ interface SettingsState {
   scrollThrottling: number;
   setScrollThrottling: (value: number) => void;
 
+  scrollInvert: boolean;
+  setScrollInvert: (value: boolean) => void;
+
   showPressedKeys: boolean;
   setShowPressedKeys: (show: boolean) => void;
 
@@ -461,6 +464,9 @@ export const useSettingsStore = create(
 
       scrollThrottling: 0,
       setScrollThrottling: value => set({ scrollThrottling: value }),
+
+      scrollInvert: true,
+      setScrollInvert: value => set({ scrollInvert: value }),
 
       showPressedKeys: true,
       setShowPressedKeys: show => set({ showPressedKeys: show }),

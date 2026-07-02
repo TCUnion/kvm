@@ -28,12 +28,15 @@ const inputModeOptions: Option[] = [
 const othersOptions: Option[] = [
   { label: "Hide Cursor", value: "hide-cursor" },
   { label: "Jiggler", value: "jiggler" },
+  { label: "Invert Scroll", value: "invert-scroll" },
 ];
 
 const MousePanel: React.FC = () => { 
   const { $at } = useReactAt();
   const hideCursor: boolean = useSettingsStore(state => state.isCursorHidden);
   const setHideCursor = useSettingsStore(state => state.setCursorVisibility);
+  const scrollInvert = useSettingsStore(state => state.scrollInvert);
+  const setScrollInvert = useSettingsStore(state => state.setScrollInvert);
   const { isEnabled: isScrollSensitivityEnabled } = useFeatureFlag("0.3.8");
   const [send] = useJsonRpc();
   const [others, setOthers] = useState<string[]>([]);
@@ -56,6 +59,14 @@ const MousePanel: React.FC = () => {
     }
   }, [hideCursor]);
 
+  useEffect(() => {
+    if (scrollInvert) {
+      setOthers((prevItems: string[]) => prevItems.includes("invert-scroll") ? prevItems : [...prevItems, "invert-scroll"]);
+    } else {
+      setOthers((prevItems) => prevItems.filter(item => item !== "invert-scroll"));
+    }
+  }, [scrollInvert]);
+
   const handleOtherChange = (data: string[] | string) => {
     console.log(data);
     console.log(data.includes("jiggler"));
@@ -65,6 +76,9 @@ const MousePanel: React.FC = () => {
     }
     if (data.includes("jiggler") != others.includes("jiggler")) {
       handleJigglerChange(data.includes("jiggler"));
+    }
+    if (data.includes("invert-scroll") != others.includes("invert-scroll")) {
+      setScrollInvert(data.includes("invert-scroll"));
     }
   };
 

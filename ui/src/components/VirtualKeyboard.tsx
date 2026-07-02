@@ -252,6 +252,15 @@ function KeyboardWrapper() {
         return;
       }
 
+      if (key === "CmdShiftR") {
+        sendKeyboardEvent(
+          [keys["KeyR"]],
+          [modifiers["MetaLeft"], modifiers["ShiftLeft"]],
+        );
+        setTimeout(resetKeyboardState, 100);
+        return;
+      }
+
       if (key === "CtrlAltBackspace") {
         sendKeyboardEvent(
           [keys["Backspace"]],
@@ -822,11 +831,11 @@ function KeyboardWrapper() {
                             display={keyDisplayMap}
                             layout={{
                               default: [
-                                "CtrlAltDelete AltMetaEscape CtrlAltBackspace",
+                                "CtrlAltDelete AltMetaEscape CtrlAltBackspace CmdShiftR",
 
                               ],
                               shift: [
-                                "CtrlAltDelete AltMetaEscape CtrlAltBackspace",
+                                "CtrlAltDelete AltMetaEscape CtrlAltBackspace CmdShiftR",
 
                               ],
                             }}
