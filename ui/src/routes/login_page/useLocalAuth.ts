@@ -10,6 +10,7 @@ import { useSettingsStore } from "@/hooks/stores";
 
 import enJSON from '../../locales/en.json';
 import zhJSON from '../../locales/zh.json';
+import zhTWJSON from '../../locales/zh_TW.json';
 
 export const useLocalAuthLogic = () => {
   const { $at } = useReactAt();
@@ -110,12 +111,12 @@ export const useLanguageSettings = () => {
   const setLanguageInStore = useSettingsStore(state => state.setLanguage);
 
   useEffect(() => {
-    setCurrentLang(language, language === 'en' ? enJSON : zhJSON);
+    setCurrentLang(language, language === 'en' ? enJSON : language === 'zh_TW' ? zhTWJSON : zhJSON);
   }, [language, setCurrentLang]);
 
   const handleLanguageChange = useCallback((value: string) => {
     setLanguageInStore(value);
-    setCurrentLang(value, value === 'en' ? enJSON : zhJSON);
+    setCurrentLang(value, value === 'en' ? enJSON : value === 'zh_TW' ? zhTWJSON : zhJSON);
   }, [setLanguageInStore, setCurrentLang]);
 
   return {

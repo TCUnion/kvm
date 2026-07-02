@@ -53,6 +53,7 @@ import { useTheme } from "@/layout/contexts/ThemeContext";
 
 import enJSON from '../locales/en.json';
 import zhJSON from '../locales/zh.json';
+import zhTWJSON from '../locales/zh_TW.json';
 interface LocalLoaderResp {
   authMode: "password" | "noPassword" | null;
 }
@@ -784,7 +785,7 @@ export default function PCHome() {
   const { setCurrentLang } = useReactAt();
   // Initialize Language
   useEffect(() => {
-    setCurrentLang(language, language === 'en' ? enJSON : zhJSON);
+    setCurrentLang(language, language === 'en' ? enJSON : language === 'zh_TW' ? zhTWJSON : zhJSON);
   }, [language, setCurrentLang]);
 
   return (
