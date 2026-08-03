@@ -115,7 +115,11 @@ const hidWriteTimeout = 50 * time.Millisecond
 
 func (u *UsbGadget) writeWithTimeout(file *os.File, data []byte) (n int, err error) {
 	if err := file.SetWriteDeadline(time.Now().Add(hidWriteTimeout)); err != nil {
-		return -1, err
+		// Character devices the runtime cannot poll do not support deadlines.
+		// Fall back to a plain blocking write instead of failing the report.
+		if !errors.Is(err, os.ErrNoDeadline) {
+			return -1, err
+		}
 	}
 
 	n, err = file.Write(data)

@@ -13,6 +13,22 @@ var gadget *usbgadget.UsbGadget
 var reinitLock sync.Mutex
 var isReinitializing bool
 
+const (
+	// usbEndpointRecoveryCooldown is measured from the end of the previous
+	// recovery: after a rebind the host needs time to re-enumerate, and the
+	// writes that fail in the meantime must not trigger another rebind.
+	usbEndpointRecoveryCooldown = 30 * time.Second
+	// keyboardListenerCheckInterval is how often we make sure the keyboard HID
+	// read listener is still alive.
+	keyboardListenerCheckInterval = 5 * time.Second
+)
+
+var (
+	endpointRecoveryLock       sync.Mutex
+	isRecoveringEndpoint       bool
+	lastEndpointRecoveryFinish time.Time
+)
+
 // initUsbGadget initializes the USB gadget.
 // call it only after the config is loaded.
 func initUsbGadget() {
@@ -41,6 +57,33 @@ func initUsbGadget() {
 		}
 	}()
 
+	applyGadgetCallbacks()
+
+	// open the keyboard hid file to listen for keyboard events
+	if err := gadget.OpenKeyboardHidFile(); err != nil {
+		usbLogger.Error().Err(err).Msg("failed to open keyboard hid file")
+	}
+
+	// The keyboard listener dies in two ways that nothing else recovers from: a
+	// failed write closes the file, and any gadget rebind replaces the hidg0
+	// node under the still-open handle. Both leave LED state frozen until the
+	// next successful write, if one ever comes.
+	go func() {
+		for {
+			time.Sleep(keyboardListenerCheckInterval)
+			if gadget == nil {
+				continue
+			}
+			if err := gadget.EnsureKeyboardHidFile(); err != nil {
+				usbLogger.Debug().Err(err).Msg("keyboard hid listener not available yet")
+			}
+		}
+	}()
+}
+
+// applyGadgetCallbacks wires the gadget callbacks. Called on first init and
+// again whenever rpcReinitializeUsbGadget recreates the gadget instance.
+func applyGadgetCallbacks() {
 	gadget.SetOnKeyboardStateChange(func(state usbgadget.KeyboardState) {
 		if currentSession != nil {
 			writeJSONRPCEvent("keyboardLedState", state, currentSession)
@@ -69,10 +112,53 @@ func initUsbGadget() {
 		}()
 	})
 
-	// open the keyboard hid file to listen for keyboard events
-	if err := gadget.OpenKeyboardHidFile(); err != nil {
-		usbLogger.Error().Err(err).Msg("failed to open keyboard hid file")
+	gadget.SetOnHidEndpointDown(recoverUsbEndpoint)
+}
+
+// recoverUsbEndpoint rebinds the USB gadget after the host tore the endpoint
+// down (ESHUTDOWN on a HID write). Reopening the hidg file cannot clear that
+// state, so without this the HID devices stay dead until the whole process is
+// restarted, which drops every active session.
+func recoverUsbEndpoint(device string, cause error) {
+	endpointRecoveryLock.Lock()
+	if isRecoveringEndpoint || time.Since(lastEndpointRecoveryFinish) < usbEndpointRecoveryCooldown {
+		endpointRecoveryLock.Unlock()
+		return
 	}
+	isRecoveringEndpoint = true
+	endpointRecoveryLock.Unlock()
+
+	go func() {
+		defer func() {
+			endpointRecoveryLock.Lock()
+			lastEndpointRecoveryFinish = time.Now()
+			isRecoveringEndpoint = false
+			endpointRecoveryLock.Unlock()
+		}()
+
+		usbLogger.Warn().Str("device", device).Err(cause).Msg("HID endpoint down, rebinding USB gadget")
+
+		// Plain rebind first: it re-enumerates the device without rewriting the
+		// config or unmounting virtual media, so an in-progress install on the
+		// target machine survives the recovery.
+		if err := gadget.RebindUsb(true); err != nil {
+			usbLogger.Warn().Err(err).Msg("rebind failed, falling back to full USB gadget reinit")
+			if err := rpcReinitializeUsbGadget(); err != nil {
+				usbLogger.Error().Err(err).Msg("failed to recover USB endpoint")
+			}
+			return
+		}
+
+		// The rebind recreates the hidg device nodes, so the keyboard listener is
+		// left reading a stale fd pointing at the deleted node. Nothing else
+		// notices: the handle is non-nil, so the write path and the listener
+		// check both consider it healthy. Force it back onto the new node.
+		if err := gadget.ReopenKeyboardHidFile(); err != nil {
+			usbLogger.Warn().Err(err).Msg("failed to reopen keyboard hid file after rebind")
+		}
+
+		usbLogger.Info().Msg("USB endpoint recovered by rebind")
+	}()
 }
 
 func initSystemInfo() {
@@ -211,31 +297,7 @@ func rpcReinitializeUsbGadget() error {
 	)
 
 	// Reapply callbacks
-	gadget.SetOnKeyboardStateChange(func(state usbgadget.KeyboardState) {
-		if currentSession != nil {
-			writeJSONRPCEvent("keyboardLedState", state, currentSession)
-		}
-	})
-	gadget.SetOnHidDeviceMissing(func(device string, err error) {
-		usbLogger.Error().
-			Str("device", device).
-			Err(err).
-			Msg("HID device missing, sending notification to client")
-
-		if currentSession != nil {
-			writeJSONRPCEvent("hidDeviceMissing", map[string]interface{}{
-				"device": device,
-				"error":  err.Error(),
-			}, currentSession)
-		}
-
-		go func() {
-			usbLogger.Info().Str("device", device).Msg("Attempting to reinitialize USB gadget due to missing HID device")
-			if err := rpcReinitializeUsbGadget(); err != nil {
-				usbLogger.Error().Err(err).Msg("Failed to auto-reinitialize USB gadget")
-			}
-		}()
-	})
+	applyGadgetCallbacks()
 
 	// Reopen keyboard HID file
 	if err := gadget.OpenKeyboardHidFile(); err != nil {

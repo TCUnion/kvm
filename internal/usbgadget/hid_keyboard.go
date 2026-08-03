@@ -272,6 +272,45 @@ func (u *UsbGadget) OpenKeyboardHidFile() error {
 	return u.openKeyboardHidFile()
 }
 
+// keyboardHidFileStaleLocked reports whether the open handle still refers to the
+// current /dev/hidg0. Anything that rebinds the gadget recreates the node, and
+// the old handle is then pointing at an unlinked inode: reads block forever
+// instead of failing, so the listener silently stops delivering LED state and
+// nothing in the nil-checking paths notices.
+func (u *UsbGadget) keyboardHidFileStaleLocked() bool {
+	if u.keyboardHidFile == nil {
+		return false
+	}
+
+	openInfo, err := u.keyboardHidFile.Stat()
+	if err != nil {
+		return true
+	}
+
+	currentInfo, err := os.Stat("/dev/hidg0")
+	if err != nil {
+		// The node is gone entirely; reopening is handled by the missing-device
+		// path, not here.
+		return false
+	}
+
+	return !os.SameFile(openInfo, currentInfo)
+}
+
+// EnsureKeyboardHidFile reopens the keyboard HID file if it is closed or has
+// gone stale. Safe to call repeatedly; it is a no-op while the handle is healthy.
+func (u *UsbGadget) EnsureKeyboardHidFile() error {
+	u.keyboardLock.Lock()
+	defer u.keyboardLock.Unlock()
+
+	if u.keyboardHidFileStaleLocked() {
+		u.log.Info().Msg("keyboard hid file is stale, reopening")
+		return u.openKeyboardHidFileLocked(true)
+	}
+
+	return u.openKeyboardHidFileLocked(false)
+}
+
 func (u *UsbGadget) ReopenKeyboardHidFile() error {
 	return u.reopenKeyboardHidFile()
 }
@@ -296,6 +335,9 @@ func (u *UsbGadget) keyboardWriteHidFileLocked(modifier byte, keys []byte) error
 	if err != nil {
 		u.logWithSupression("keyboardWriteHidFile", 100, u.log, err, "failed to write to hidg0")
 		u.closeKeyboardHidFileLocked()
+		if isEndpointDown(err) {
+			u.notifyHidEndpointDown("keyboard", err)
+		}
 		return err
 	}
 	u.resetLogSuppressionCounter("keyboardWriteHidFile")

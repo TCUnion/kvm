@@ -86,11 +86,14 @@ func (u *UsbGadget) absMouseWriteHidFile(data []byte) error {
 		}
 	}
 
-	_, err := u.absMouseHidFile.Write(data)
+	_, err := u.writeWithTimeout(u.absMouseHidFile, data)
 	if err != nil {
 		u.logWithSupression("absMouseWriteHidFile", 100, u.log, err, "failed to write to hidg1")
 		u.absMouseHidFile.Close()
 		u.absMouseHidFile = nil
+		if isEndpointDown(err) {
+			u.notifyHidEndpointDown("absolute_mouse", err)
+		}
 		return err
 	}
 	u.resetLogSuppressionCounter("absMouseWriteHidFile")
