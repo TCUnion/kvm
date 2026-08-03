@@ -139,11 +139,6 @@ func recoverUsbEndpoint(device string, cause error) {
 
 		usbLogger.Warn().Str("device", device).Err(cause).Msg("HID endpoint down, rebinding USB gadget")
 
-		// The rebind recreates the /dev/hidg* nodes, so drop the current handles
-		// first or they end up writing into deleted inodes. Same reason the
-		// reinit paths call this.
-		gadget.ResetHIDFiles()
-
 		// Plain rebind rather than a reinit: it re-enumerates the device without
 		// rewriting the config or unmounting virtual media, so an in-progress
 		// install on the target machine survives the recovery.
@@ -154,6 +149,13 @@ func recoverUsbEndpoint(device string, cause error) {
 			}
 			return
 		}
+
+		// Drop the handles only now that the nodes are back. Resetting them
+		// before the rebind, the way the reinit paths do, leaves them nil while
+		// /dev/hidg* is missing: a concurrent report then takes the open path,
+		// gets ENOENT and triggers the missing-device reinit, which has no rate
+		// limit of its own and fights this recovery.
+		gadget.ResetHIDFiles()
 
 		// The mouse paths reopen lazily on the next report, but nothing writes to
 		// the keyboard unless the user types, and its read listener stays down
