@@ -139,9 +139,14 @@ func recoverUsbEndpoint(device string, cause error) {
 
 		usbLogger.Warn().Str("device", device).Err(cause).Msg("HID endpoint down, rebinding USB gadget")
 
-		// Plain rebind first: it re-enumerates the device without rewriting the
-		// config or unmounting virtual media, so an in-progress install on the
-		// target machine survives the recovery.
+		// The rebind recreates the /dev/hidg* nodes, so drop the current handles
+		// first or they end up writing into deleted inodes. Same reason the
+		// reinit paths call this.
+		gadget.ResetHIDFiles()
+
+		// Plain rebind rather than a reinit: it re-enumerates the device without
+		// rewriting the config or unmounting virtual media, so an in-progress
+		// install on the target machine survives the recovery.
 		if err := gadget.RebindUsb(true); err != nil {
 			usbLogger.Warn().Err(err).Msg("rebind failed, falling back to full USB gadget reinit")
 			if err := rpcReinitializeUsbGadget(); err != nil {
@@ -150,11 +155,10 @@ func recoverUsbEndpoint(device string, cause error) {
 			return
 		}
 
-		// The rebind recreates the hidg device nodes, so the keyboard listener is
-		// left reading a stale fd pointing at the deleted node. Nothing else
-		// notices: the handle is non-nil, so the write path and the listener
-		// check both consider it healthy. Force it back onto the new node.
-		if err := gadget.ReopenKeyboardHidFile(); err != nil {
+		// The mouse paths reopen lazily on the next report, but nothing writes to
+		// the keyboard unless the user types, and its read listener stays down
+		// until the file is open again. Restore it now rather than waiting.
+		if err := gadget.OpenKeyboardHidFile(); err != nil {
 			usbLogger.Warn().Err(err).Msg("failed to reopen keyboard hid file after rebind")
 		}
 
