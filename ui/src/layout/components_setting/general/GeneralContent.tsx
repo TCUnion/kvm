@@ -8,6 +8,7 @@ import { useSettingsStore } from "@/hooks/stores";
 import { SettingsItem } from "@components/Settings/SettingsView";
 import enJSON from '@/locales/en.json';
 import zhJSON from '@/locales/zh.json';
+import zhTWJSON from '@/locales/zh_TW.json';
 import { ThemeMode, useTheme } from "@/layout/contexts/ThemeContext";
 import { dark_font_style } from "@/layout/theme_color";
 
@@ -26,12 +27,12 @@ export default function SettingsGeneral() {
   // Language Change Handler
   const handleLanguageChange = (value: string) => {
     setLanguage(value);
-    setCurrentLang(value, value === 'en' ? enJSON : zhJSON);
+    setCurrentLang(value, value === 'en' ? enJSON : value === 'zh_TW' ? zhTWJSON : zhJSON);
   };
 
   // Initialize Language
   useEffect(() => {
-    setCurrentLang(language, language === 'en' ? enJSON : zhJSON);
+    setCurrentLang(language, language === 'en' ? enJSON : language === 'zh_TW' ? zhTWJSON : zhJSON);
   }, [language, setCurrentLang]);
 
   // Theme Change Handler
@@ -97,7 +98,8 @@ export default function SettingsGeneral() {
               className={`!w-full !h-[36px]`}
             >
               <Option value="en" className={dark_font_style}>{$at('English')}</Option>
-              <Option value="zh" className={dark_font_style}>{$at('中文')}</Option>
+              <Option value="zh" className={dark_font_style}>{$at('简体中文')}</Option>
+              <Option value="zh_TW" className={dark_font_style}>{$at('繁體中文')}</Option>
             </Select>
           </div>
         </SettingsItem>

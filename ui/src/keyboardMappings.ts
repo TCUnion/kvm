@@ -138,6 +138,7 @@ export const keyDisplayMap: Record<string, string> = {
   CtrlAltDelete: "Ctrl + Alt + Delete",
   AltMetaEscape: "Alt + Meta + Escape",
   CtrlAltBackspace: "Ctrl + Alt + Backspace",
+  CmdShiftR: "⌘ + Shift + R",
   Escape: "esc",
   Tab: "tab",
   Backspace: "backspace",

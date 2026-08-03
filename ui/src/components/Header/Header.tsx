@@ -19,6 +19,7 @@ import api from "../../api";
 import { LinkButton } from "../Button";
 import enJSON from '../../locales/en.json'
 import zhJSON from '../../locales/zh.json'
+import zhTWJSON from '../../locales/zh_TW.json'
 
 interface NavbarProps {
   isLoggedIn: boolean;
@@ -59,7 +60,8 @@ export default function DashboardNavbar({
   
   const LangOptions = [
     { value: "en", label: "English"},
-    { value: "zh", label: "中文"},
+    { value: "zh", label: "简体中文"},
+    { value: "zh_TW", label: "繁體中文"},
   ];
   
   // default language
@@ -67,11 +69,11 @@ export default function DashboardNavbar({
 
   const handleLangChange = (lang: string) => {
       setLanguage(lang)
-      setCurrentLang(lang, lang === 'en' ? enJSON : zhJSON)
+      setCurrentLang(lang, lang === 'en' ? enJSON : lang === 'zh_TW' ? zhTWJSON : zhJSON)
   };
 
   useEffect(() => {
-    setCurrentLang(language, language === 'en' ? enJSON : zhJSON)
+    setCurrentLang(language, language === 'en' ? enJSON : language === 'zh_TW' ? zhTWJSON : zhJSON)
   }, [language, setCurrentLang])
 
   // for testing
